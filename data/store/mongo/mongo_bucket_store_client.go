@@ -878,7 +878,16 @@ func (c *MongoBucketStoreClient) UpsertMetaData(ctx context.Context, userId *str
 	}
 	update = append(update, bson.E{Key: "$setOnInsert", Value: setOnInsert})
 
-	_, err := c.Collection("metadata").UpdateOne(ctx, bson.M{"userId": userId}, update, options.UpdateOne().SetUpsert(true))
+	upsert := func() error {
+		_, err := c.Collection("metadata").UpdateOne(ctx, bson.M{"userId": userId}, update, options.UpdateOne().SetUpsert(true))
+		return err
+	}
+	err := upsert()
+	if mongo.IsDuplicateKeyError(err) {
+		// Concurrent first upserts for a same user: another one has just created the document (unique index on userId),
+		// retry once, the document now exists so it is updated instead of inserted.
+		err = upsert()
+	}
 	return err
 }
 
