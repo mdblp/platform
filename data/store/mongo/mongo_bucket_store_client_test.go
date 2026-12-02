@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
+	"go.mongodb.org/mongo-driver/v2/mongo/options"
 
 	"github.com/tidepool-org/platform/data/schema"
 )
@@ -102,6 +103,48 @@ func TestMongoBucketStoreClient_UpsertMetaData_Concurrent(t *testing.T) {
 		var got schema.Metadata
 		assert.NoError(t, c.Collection("metadata").FindOne(ctx, bson.M{"userId": userId}).Decode(&got))
 		assert.Equal(t, start.Add(time.Duration(uploads)*time.Hour), got.NewestDataTimestamp.UTC(), "run %d", run)
+	}
+}
+
+func TestMongoBucketStoreClient_UpsertMetaData_ConcurrentFirstUpsert(t *testing.T) {
+	config := goComMgo.Config{}
+	config.FromEnv()
+	c, _ := NewMongoBucketStoreClient(&config, &log.Logger{}, 2015)
+	ctx := context.Background()
+	userId := "concurrent-first-upsert-user"
+	start := time.Date(2021, 10, 1, 0, 0, 0, 0, time.UTC)
+	uploads := 50
+
+	// the metadata collection has a unique index on userId (created by tide-whisperer-v2)
+	_, err := c.Collection("metadata").Indexes().CreateOne(ctx, mongo.IndexModel{
+		Keys:    bson.D{{Key: "userId", Value: 1}},
+		Options: options.Index().SetName("userId").SetUnique(true),
+	})
+	assert.NoError(t, err)
+
+	for run := 0; run < 20; run++ {
+		// no document yet: every upload tries to create it
+		_, err := c.Collection("metadata").DeleteMany(ctx, bson.M{"userId": userId})
+		assert.NoError(t, err)
+
+		var wg sync.WaitGroup
+		for i := 0; i < uploads; i++ {
+			wg.Add(1)
+			go func(oldest time.Time) {
+				defer wg.Done()
+				assert.NoError(t, c.UpsertMetaData(ctx, &userId, &schema.Metadata{CreationTimestamp: start, UserId: userId, OldestDataTimestamp: oldest, NewestDataTimestamp: oldest}))
+			}(start.Add(time.Duration(i) * time.Hour))
+		}
+		wg.Wait()
+
+		count, err := c.Collection("metadata").CountDocuments(ctx, bson.M{"userId": userId})
+		assert.NoError(t, err)
+		assert.EqualValues(t, 1, count, "run %d", run)
+
+		var got schema.Metadata
+		assert.NoError(t, c.Collection("metadata").FindOne(ctx, bson.M{"userId": userId}).Decode(&got))
+		assert.Equal(t, start, got.OldestDataTimestamp.UTC(), "run %d", run)
+		assert.Equal(t, start.Add(time.Duration(uploads-1)*time.Hour), got.NewestDataTimestamp.UTC(), "run %d", run)
 	}
 }
 
