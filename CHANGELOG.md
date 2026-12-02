@@ -1,6 +1,10 @@
 # Platform 
 The data platform API
 
+## 0.31.10 - 2026-12-02
+### Fixed
+- YLP-4287 Handle concurrent insert on metadata collection for DBLG1
+
 ## 0.31.9 - 2026-11-04
 ### Fixed
 - Make user metadata range update atomic
