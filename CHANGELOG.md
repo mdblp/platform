@@ -1,6 +1,10 @@
 # Platform 
 The data platform API
 
+## 0.32.0 - 2026-12-30
+### Fixed
+- Fix CVE
+
 ## 0.31.10 - 2026-12-02
 ### Fixed
 - YLP-4287 Handle concurrent insert on metadata collection for DBLG1
