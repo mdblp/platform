@@ -1,7 +1,7 @@
 # Platform 
 The data platform API
 
-## 0.32.0 - 2026-12-30
+## 0.31.11 - 2026-12-30
 ### Fixed
 - Fix CVE
 
